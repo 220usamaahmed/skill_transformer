@@ -63,7 +63,7 @@ class PddlDomain:
                 parent_dir, "domain_configs", domain_file_path
             )
 
-        if "." not in domain_file_path:
+        if True or "." not in domain_file_path:
             domain_file_path += ".yaml"
 
         with open(domain_file_path, "r") as f:
@@ -551,9 +551,11 @@ class PddlProblem(PddlDomain):
         """
 
         expr.sub_exprs = [
-            self.expand_quantifiers(subexpr)
-            if isinstance(subexpr, LogicalExpr)
-            else subexpr
+            (
+                self.expand_quantifiers(subexpr)
+                if isinstance(subexpr, LogicalExpr)
+                else subexpr
+            )
             for subexpr in expr.sub_exprs
         ]
 

@@ -82,6 +82,7 @@ class TransformerTrainer(BaseRLTrainer):
     r"""Trainer class for PPO algorithm
     Paper: https://arxiv.org/abs/1707.06347.
     """
+
     supported_tasks = ["Nav-v0"]
 
     SHORT_ROLLOUT_THRESHOLD: float = 0.25
@@ -100,7 +101,7 @@ class TransformerTrainer(BaseRLTrainer):
 
         # Distributed if the world size would be
         # greater than 1
-        self._is_distributed = False #get_distrib_size()[2] > 1
+        self._is_distributed = False  # get_distrib_size()[2] > 1
 
         self.using_velocity_ctrl = (
             self.config.TASK_CONFIG.TASK.POSSIBLE_ACTIONS
@@ -145,7 +146,6 @@ class TransformerTrainer(BaseRLTrainer):
         observation_space = apply_obs_transforms_obs_space(
             observation_space, self.obs_transforms
         )
-
 
         self.transformer_policy = policy.from_config(
             self.config,
@@ -204,50 +204,52 @@ class TransformerTrainer(BaseRLTrainer):
         )
 
     def _init_train(self):
-    #    if is_slurm_batch_job():
-     #       add_signal_handlers()
+        #    if is_slurm_batch_job():
+        #       add_signal_handlers()
 
-      #  world_rank, world_size = None, None
-       # if self._is_distributed:
+        #  world_rank, world_size = None, None
+        # if self._is_distributed:
         #    local_rank, tcp_store = init_distrib_slurm(
-         #       self.config.RL.TRANSFORMER.distrib_backend
-          #  )
-         #   world_rank = torch.distributed.get_rank()
-         #   world_size = torch.distributed.get_world_size()
-          #  if rank0_only():
-           #     logger.info(
-            #        "Initialized Skill Transformer with {} workers, id={}".format(
-             #           world_size, world_rank
-              #      )
-              #  )
+        #       self.config.RL.TRANSFORMER.distrib_backend
+        #  )
+        #   world_rank = torch.distributed.get_rank()
+        #   world_size = torch.distributed.get_world_size()
+        #  if rank0_only():
+        #     logger.info(
+        #        "Initialized Skill Transformer with {} workers, id={}".format(
+        #           world_size, world_rank
+        #      )
+        #  )
 
-            #self.config.defrost()
-            #self.config.TORCH_GPU_ID = local_rank
-            #self.config.SIMULATOR_GPU_ID = local_rank
-            # Multiply by the number of simulators to make sure they also get unique seeds
-           # self.config.TASK_CONFIG.SEED += (
-            #    world_rank * self.config.RL.TRANSFORMER.num_workers
-            #)
-            #self.config.freeze()
+        # self.config.defrost()
+        # self.config.TORCH_GPU_ID = local_rank
+        # self.config.SIMULATOR_GPU_ID = local_rank
+        # Multiply by the number of simulators to make sure they also get unique seeds
+        # self.config.TASK_CONFIG.SEED += (
+        #    world_rank * self.config.RL.TRANSFORMER.num_workers
+        # )
+        # self.config.freeze()
 
-       # random.seed(self.config.TASK_CONFIG.SEED)
-        #np.random.seed(self.config.TASK_CONFIG.SEED)
-        #torch.manual_seed(self.config.TASK_CONFIG.SEED)
-           # self.num_rollouts_done_store = torch.distributed.PrefixStore(
-            #    "rollout_tracker", tcp_store
-            #)
-            #self.num_rollouts_done_store.set("num_done", "0")
+        # random.seed(self.config.TASK_CONFIG.SEED)
+        # np.random.seed(self.config.TASK_CONFIG.SEED)
+        # torch.manual_seed(self.config.TASK_CONFIG.SEED)
+        # self.num_rollouts_done_store = torch.distributed.PrefixStore(
+        #    "rollout_tracker", tcp_store
+        # )
+        # self.num_rollouts_done_store.set("num_done", "0")
 
-      #  if rank0_only() and self.config.VERBOSE:
-       #     logger.info(f"config: {self.config}")
+        #  if rank0_only() and self.config.VERBOSE:
+        #     logger.info(f"config: {self.config}")
 
         if torch.cuda.is_available():
-            self.device = torch.device("cuda:0" if torch.cuda.is_available() else torch.device('cpu'))
+            self.device = torch.device(
+                "cuda:0" if torch.cuda.is_available() else torch.device("cpu")
+            )
             torch.cuda.set_device(self.device)
         else:
             self.device = torch.device("cpu")
 
-        if  not os.path.isdir(self.config.CHECKPOINT_FOLDER):
+        if not os.path.isdir(self.config.CHECKPOINT_FOLDER):
             os.makedirs(self.config.CHECKPOINT_FOLDER)
 
         self._init_envs(self.config)
@@ -271,9 +273,9 @@ class TransformerTrainer(BaseRLTrainer):
             )
         )
 
-     #   if self._is_distributed:
-      #      self.init_distributed(find_unused_params=True)
-       #     torch.distributed.barrier()
+        #   if self._is_distributed:
+        #      self.init_distributed(find_unused_params=True)
+        #     torch.distributed.barrier()
 
         manager = mp.Manager()
         self.dataset_context = manager.dict()
@@ -341,14 +343,16 @@ class TransformerTrainer(BaseRLTrainer):
         torch.save(
             checkpoint, os.path.join(self.config.CHECKPOINT_FOLDER, file_name)
         )
-        print("saved check point == " , file_name)
+        print("saved check point == ", file_name)
 
         if len(os.listdir(self.config.CHECKPOINT_FOLDER)) > 17:
             fn = os.listdir(self.config.CHECKPOINT_FOLDER)
             fn = [
-                int(f.split(".")[1])
-                if f != ".habitat-resume-state.pth"
-                else -1
+                (
+                    int(f.split(".")[1])
+                    if f != ".habitat-resume-state.pth"
+                    else -1
+                )
                 for f in fn
             ]
             fn.sort()
@@ -440,7 +444,6 @@ class TransformerTrainer(BaseRLTrainer):
                 step_batch["masks"],
             )
 
-
         # NB: Move actions to CPU.  If CUDA tensors are
         # sent in to env.step(), that will create CUDA contexts
         # in the subprocesses.
@@ -500,38 +503,44 @@ class TransformerTrainer(BaseRLTrainer):
         )
 
     def _run_epoch(self, split: str, epoch_num: int = 0):
-        print("in the run epoch for epoch == " ,epoch_num )
-     #   is_train = not (
-      #      (self.num_updates_done % self.config.TEST_INTERVAL == 0)
-       #     and not self.evaluated
-        #)
+        print("in the run epoch for epoch == ", epoch_num)
+        #   is_train = not (
+        #      (self.num_updates_done % self.config.TEST_INTERVAL == 0)
+        #     and not self.evaluated
+        # )
         is_train = True
-        self.transformer_policy.train(True) #is_train
-        
-        
-        
-       # print("epoch_num in run epoch == " , epoch_num)
-        obss, actions, done_idxs, rtg, timesteps = read_dataset( self.config.RL.TRAJECTORY_DATASET, False, np.random.Generator,  30, epoch_number=epoch_num,num_files_per_epoch=80)
-        print("dataset size for the current epoch {} == {}".format(epoch_num, actions.shape[0]))
-       
-        
+        self.transformer_policy.train(True)  # is_train
+
+        # print("epoch_num in run epoch == " , epoch_num)
+        obss, actions, done_idxs, rtg, timesteps = read_dataset(
+            self.config.RL.TRAJECTORY_DATASET,
+            False,
+            np.random.Generator,
+            30,
+            epoch_number=epoch_num,
+            num_files_per_epoch=5,
+        )
+        print(
+            "dataset size for the current epoch {} == {}".format(
+                epoch_num, actions.shape[0]
+            )
+        )
+
         self.train_dataset = RollingDataset(
             self.config.RL.TRAJECTORY_DATASET,
             self.config.RL.TRANSFORMER.context_length,
-        #    (world_size, world_rank, self.config.TASK_CONFIG.SEED),
+            #    (world_size, world_rank, self.config.TASK_CONFIG.SEED),
             self.dataset_context,
-         #   rank0_only(),
+            #   rank0_only(),
             uploaded_dataset=(obss, actions, done_idxs, rtg, timesteps),
         )
-
-
 
         self.test_dataset = RollingDataset(
             self.config.RL.VALIDATION_DATASET,
             self.config.RL.TRANSFORMER.context_length,
-       #     (world_size, world_rank, self.config.TASK_CONFIG.SEED),
+            #     (world_size, world_rank, self.config.TASK_CONFIG.SEED),
             self.dataset_context,
-        #    rank0_only(),
+            #    rank0_only(),
             uploaded_dataset=(obss, actions, done_idxs, rtg, timesteps),
         )
 
@@ -539,11 +548,10 @@ class TransformerTrainer(BaseRLTrainer):
             self.train_dataset,
             pin_memory=True,
             batch_size=self.config.RL.TRANSFORMER.batch_size,
-         #   num_workers=self.config.RL.TRANSFORMER.num_workers,
+            #   num_workers=self.config.RL.TRANSFORMER.num_workers,
             collate_fn=self.train_dataset.get_batch,
-    #        persistent_workers=True,
+            #        persistent_workers=True,
         )
-        
 
         self.test_loader = DataLoader(
             self.test_dataset,
@@ -551,10 +559,9 @@ class TransformerTrainer(BaseRLTrainer):
             batch_size=self.config.RL.TRANSFORMER.batch_size,
             num_workers=1,
             collate_fn=self.test_dataset.get_batch,
-      #      persistent_workers=True,
+            #      persistent_workers=True,
         )
-        
-        
+
         if is_train:
             pbar = tqdm(enumerate(self.train_loader))
             self.evaluated = False
@@ -566,19 +573,19 @@ class TransformerTrainer(BaseRLTrainer):
         losses = []
         for it, (x, y, r, t) in pbar:
             # place data on the correct device
-        #    print("in training iteration " )
-         #   print("actions batch == " , y.shape)
-           # input()
+            #    print("in training iteration " )
+            #   print("actions batch == " , y.shape)
+            # input()
             x = TensorDict.from_tree(default_collate(x.tolist())).map_in_place(
                 lambda v: v.to(self.device)
             )
             y = y.to(self.device)
-            prev_actions=y.roll(1,1)
-            prev_actions[:,0,:]=0.0
+            prev_actions = y.roll(1, 1)
+            prev_actions[:, 0, :] = 0.0
 
             r = r.to(self.device)
             t = t.to(self.device)
-            '''
+            """
             print("x shape == " , x.keys())
             print("y shape == " , y.shape)
             print("r shape == " , r.shape)
@@ -591,13 +598,13 @@ class TransformerTrainer(BaseRLTrainer):
             print("t == " , t[0])
             print("itr == ", it) 
             input()
-            '''
-
-            
+            """
 
             # forward the model
             with torch.set_grad_enabled(True):
-                loss, loss_dict = self.transformer_policy(x, prev_actions, y, r, t)
+                loss, loss_dict = self.transformer_policy(
+                    x, prev_actions, y, r, t
+                )
                 loss = (
                     loss.mean()
                 )  # collapse all losses if they are scattered on multiple gpus
@@ -639,8 +646,8 @@ class TransformerTrainer(BaseRLTrainer):
             None
         """
 
-        self.epoch_number=0
-        self.max_epoch_numbers=self.config.NUM_UPDATES
+        self.epoch_number = 0
+        self.max_epoch_numbers = self.config.NUM_UPDATES
 
         self._init_train()
 
@@ -662,32 +669,32 @@ class TransformerTrainer(BaseRLTrainer):
 
         resume_state = load_resume_state(self.config)
         if resume_state is not None:
-         #   if self._is_distributed:
-          #      prefix = (
-           #         "module."
+            #   if self._is_distributed:
+            #      prefix = (
+            #         "module."
             #        if "module.net.state_encoder.skill_embedding"
-             #       not in resume_state["state_dict"].keys()
-              #      else ""
-              #  )
+            #       not in resume_state["state_dict"].keys()
+            #      else ""
+            #  )
             #    self.transformer_policy.load_state_dict(
-             #       {
-              #          k: v
-               #         for k, v in resume_state["state_dict"].items()
-                #    }
-                #)
-            #else:
+            #       {
+            #          k: v
+            #         for k, v in resume_state["state_dict"].items()
+            #    }
+            # )
+            # else:
             prefix = (
-                    "module."
-                    if "module.net.state_encoder.skill_embedding"
-                    in resume_state["state_dict"].keys()
-                    else ""
-                )
+                "module."
+                if "module.net.state_encoder.skill_embedding"
+                in resume_state["state_dict"].keys()
+                else ""
+            )
             self.transformer_policy.load_state_dict(
-                    {
-                        k[k.find(prefix) + len(prefix) :]: v
-                        for k, v in resume_state["state_dict"].items()
-                    }
-                )
+                {
+                    k[k.find(prefix) + len(prefix) :]: v
+                    for k, v in resume_state["state_dict"].items()
+                }
+            )
             self.optimizer.load_state_dict(resume_state["optim_state"])
             lr_scheduler_after.load_state_dict(resume_state["lr_sched_state"])
             lr_scheduler.total_epoch = 0
@@ -695,18 +702,24 @@ class TransformerTrainer(BaseRLTrainer):
             requeue_stats = resume_state["requeue_stats"]
             self.num_updates_done = requeue_stats["num_updates_done"]
             count_checkpoints = requeue_stats["count_checkpoints"]
-            self.epoch_number = requeue_stats["count_checkpoints"]*self.config.CHECKPOINT_INTERVAL
+            self.epoch_number = (
+                requeue_stats["count_checkpoints"]
+                * self.config.CHECKPOINT_INTERVAL
+            )
 
         with (
             get_writer(self.config, flush_secs=self.flush_secs)
             if rank0_only()
             else contextlib.suppress(AttributeError)
         ) as writer:
-            while not self.is_done() and self.epoch_number<self.max_epoch_numbers:
+            while (
+                not self.is_done()
+                and self.epoch_number < self.max_epoch_numbers
+            ):
                 profiling_wrapper.on_start_step()
                 profiling_wrapper.range_push("train update")
 
-                #if rank0_only() and self._should_save_resume_state():
+                # if rank0_only() and self._should_save_resume_state():
                 if self._should_save_resume_state():
                     requeue_stats = dict(
                         count_checkpoints=count_checkpoints,
@@ -722,7 +735,7 @@ class TransformerTrainer(BaseRLTrainer):
                         ),
                         self.config,
                     )
-                    
+
                     print("save resume state")
 
                 if EXIT.is_set():
@@ -731,18 +744,21 @@ class TransformerTrainer(BaseRLTrainer):
 
                     return
 
-            #    self.train_dataset.set_epoch(self.num_updates_done)
-            #    self.test_dataset.set_epoch(0)
-            #    print("before _run_epoch ")
-               # with self.transformer_policy.join():
-                print("before run epoch for epoch == " , self.epoch_number)
+                #    self.train_dataset.set_epoch(self.num_updates_done)
+                #    self.test_dataset.set_epoch(0)
+                #    print("before _run_epoch ")
+                # with self.transformer_policy.join():
+                print("before run epoch for epoch == ", self.epoch_number)
                 loss, is_train = self._run_epoch(
-                        "train", epoch_num=self.epoch_number #self.num_updates_done
-                    )
-                self.epoch_number+=1
-                print("self.epoch_number after run epoch == " , self.epoch_number)
+                    "train",
+                    epoch_num=self.epoch_number,  # self.num_updates_done
+                )
+                self.epoch_number += 1
+                print(
+                    "self.epoch_number after run epoch == ", self.epoch_number
+                )
                 for k in loss:
-                  #  torch.distributed.all_reduce(loss[k])
+                    #  torch.distributed.all_reduce(loss[k])
                     loss[k] = loss[k].cpu().item() / 4
                 if is_train:
                     self._training_log(writer, loss, prev_time)
@@ -762,7 +778,7 @@ class TransformerTrainer(BaseRLTrainer):
                         ),
                     )
                     count_checkpoints += 1
-                    print("saved check point number ",count_checkpoints-1)
+                    print("saved check point number ", count_checkpoints - 1)
 
                 profiling_wrapper.range_pop()  # train update
 
@@ -800,7 +816,7 @@ class TransformerTrainer(BaseRLTrainer):
 
         ppo_cfg = config.RL.PPO
         print("in eval check point")
-       # input()
+        # input()
         config.defrost()
         config.TASK_CONFIG.DATASET.SPLIT = config.EVAL.SPLIT
         config.freeze()
@@ -884,9 +900,9 @@ class TransformerTrainer(BaseRLTrainer):
             device=self.device,
             dtype=torch.bool,
         )
-        stats_episodes: Dict[
-            Any, Any
-        ] = {}  # dict of dicts that stores stats per episode
+        stats_episodes: Dict[Any, Any] = (
+            {}
+        )  # dict of dicts that stores stats per episode
         ep_eval_count: Dict[Any, int] = defaultdict(lambda: 0)
 
         rgb_frames = [
@@ -930,7 +946,10 @@ class TransformerTrainer(BaseRLTrainer):
             current_episodes_info = self.envs.current_episodes()
 
             if self.config.RL.TRANSFORMER.model_type == "reward_conditioned":
-                rtgs = self.config.RL.TRANSFORMER.return_to_go - current_episode_reward
+                rtgs = (
+                    self.config.RL.TRANSFORMER.return_to_go
+                    - current_episode_reward
+                )
             else:
                 rtgs = None
             with torch.inference_mode():
@@ -997,12 +1016,14 @@ class TransformerTrainer(BaseRLTrainer):
             timestep_mask = np.argmax(np.all(skill_data == -1, -1), -1)
             for i in range(len(policy_info)):
                 infos[i].update(policy_info[i])
-                skill_data[i,timestep_mask[i],0] = policy_info[i]["cur_skill"]
-                skill_data[i,timestep_mask[i],1] = oracle_skill[i]
+                skill_data[i, timestep_mask[i], 0] = policy_info[i][
+                    "cur_skill"
+                ]
+                skill_data[i, timestep_mask[i], 1] = oracle_skill[i]
                 infos[i].update(
                     {
-                    "skill_data": "{}".format(policy_info[i]["cur_skill"]),
-                    "oracle_skill": "{}".format(oracle_skill[i]),
+                        "skill_data": "{}".format(policy_info[i]["cur_skill"]),
+                        "oracle_skill": "{}".format(oracle_skill[i]),
                     }
                 )
             batch = batch_obs(  # type: ignore
@@ -1070,7 +1091,7 @@ class TransformerTrainer(BaseRLTrainer):
                     ep_eval_count[k] += 1
                     # use scene_id + episode_id as unique id for storing stats
                     stats_episodes[(k, ep_eval_count[k])] = episode_stats
-                    mask = skill_data[i,:,0] != -1
+                    mask = skill_data[i, :, 0] != -1
                     skill_data[i, :, :] = -1
 
                     if len(self.config.VIDEO_OPTION) > 0:
@@ -1091,7 +1112,10 @@ class TransformerTrainer(BaseRLTrainer):
 
                     num_episodes = len(stats_episodes)
                     aggregated_stats = {}
-                    for stat_key in ["composite_stage_goals.stage_0_5_success", "composite_stage_goals.stage_1_success"]:
+                    for stat_key in [
+                        "composite_stage_goals.stage_0_5_success",
+                        "composite_stage_goals.stage_1_success",
+                    ]:
                         aggregated_stats[stat_key] = (
                             sum(v[stat_key] for v in stats_episodes.values())
                             / num_episodes
@@ -1135,13 +1159,14 @@ class TransformerTrainer(BaseRLTrainer):
 
         self.envs.close()
 
-
     def get_oracle_skill(self, observations):
-        mask_hold = observations['all_predicates'][:,10].bool()  ### this should be modified
-        mask_goal = (observations["obj_goal_gps_compass"][:,0] < 1.5)
-        mask_start = (observations["obj_start_gps_compass"][:,0] < 1.5)
-        mask_in = torch.any(observations['all_predicates'][:,:5], dim=-1)
-        mask_pick = torch.any(observations['receptacle_state'][:,:5], dim=-1)
+        mask_hold = observations["all_predicates"][
+            :, 10
+        ].bool()  ### this should be modified
+        mask_goal = observations["obj_goal_gps_compass"][:, 0] < 1.5
+        mask_start = observations["obj_start_gps_compass"][:, 0] < 1.5
+        mask_in = torch.any(observations["all_predicates"][:, :5], dim=-1)
+        mask_pick = torch.any(observations["receptacle_state"][:, :5], dim=-1)
         # =========== rules ===========
         skills = torch.zeros(len(mask_hold))
         skills[mask_hold & mask_goal] = 2
@@ -1169,16 +1194,18 @@ class TransformerTrainer(BaseRLTrainer):
             "wait": 8,
             "wait": 9,
         }
-    
+
     def get_skill_accuracy(self, planner):
-        skill_dict = {v: k for k,v in self.skill_dict.items()}
+        skill_dict = {v: k for k, v in self.skill_dict.items()}
 
         accuracy = []
         for i in range(len(planner)):
-            if planner[i,0] == 6:
-                planner[i,0] = 5
-            if planner[i,0] == 3:
-                planner[i,0] = 1
-            accuracy.append(float(skill_dict[planner[i,0]] == skill_dict[planner[i,1]]))
+            if planner[i, 0] == 6:
+                planner[i, 0] = 5
+            if planner[i, 0] == 3:
+                planner[i, 0] = 1
+            accuracy.append(
+                float(skill_dict[planner[i, 0]] == skill_dict[planner[i, 1]])
+            )
 
         return torch.mean(torch.tensor(accuracy))

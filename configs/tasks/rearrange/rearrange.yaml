@@ -14,7 +14,8 @@ ENVIRONMENT:
 DATASET:
     TYPE: RearrangeDataset-v0
     SPLIT: train
-    DATA_PATH: data/datasets/replica_cad/rearrange/v1/train/rearrange_obj_closed_1k.json.gz
+   # DATA_PATH: data/datasets/replica_cad/rearrange/v1/train/rearrange_obj_closed_1k.json.gz
+    DATA_PATH: data/datasets/replica_cad/rearrange/v1/train/set_table_10k_1k.json.gz
     SCENES_DIR: data/replica_cad/
 TASK:
     TYPE: RearrangeCompositeTask-v0
@@ -116,11 +117,11 @@ SIMULATOR:
         ROBOT_TYPE: FetchSuctionRobot
         IK_ARM_URDF: ./data/robots/hab_fetch/robots/fetch_onlyarm.urdf
     HEAD_RGB_SENSOR:
-        WIDTH: 256
-        HEIGHT: 256
+        WIDTH: 128
+        HEIGHT: 128
     HEAD_DEPTH_SENSOR:
-        WIDTH: 256
-        HEIGHT: 256
+        WIDTH: 128
+        HEIGHT: 128
         MIN_DEPTH: 0.0
         MAX_DEPTH: 10.0
         NORMALIZE_DEPTH: true
