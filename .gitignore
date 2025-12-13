@@ -104,3 +104,7 @@ checkpoints/*
 !checkpoints/tidy_house/
 checkpoints/tidy_house/*
 !checkpoints/tidy_house/.gitkeep
+
+# Temporary
+habitat_backup
+habitat_baselines_backup

@@ -381,6 +381,7 @@ class PPO(nn.Module):
         r"""Internal method that calls Policy.evaluate_actions.  This is used instead of calling
         that directly so that that call can be overrided with inheritance
         """
+
         return self.actor_critic.evaluate_actions(*args, **kwargs)
 
     def before_backward(self, loss: Tensor) -> Tensor:

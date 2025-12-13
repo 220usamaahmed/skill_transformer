@@ -248,7 +248,8 @@ class BaseRLTrainer(BaseTrainer):
 
     def percent_done(self) -> float:
         if self.config.NUM_UPDATES != -1:
-            return self.num_updates_done / self.config.NUM_UPDATES
+           # return self.num_updates_done / self.config.NUM_UPDATES  
+           return self.epoch_number / self.config.NUM_UPDATES 
         else:
             return self.num_steps_done / self.config.TOTAL_NUM_STEPS
 
@@ -267,8 +268,9 @@ class BaseRLTrainer(BaseTrainer):
                 self._last_checkpoint_percent = self.percent_done()
         else:
             needs_checkpoint = (
-                self.num_updates_done % self.config.CHECKPOINT_INTERVAL
+                self.epoch_number % self.config.CHECKPOINT_INTERVAL
             ) == 0
+            print("needs_checkpoint == " , needs_checkpoint)
 
         return needs_checkpoint
 
@@ -280,7 +282,7 @@ class BaseRLTrainer(BaseTrainer):
             )
             and (
                 (
-                    int(self.num_updates_done + 1)
+                    int(self.epoch_number + 1)
                     % self.config.RL.preemption.save_resume_state_interval
                 )
                 == 0

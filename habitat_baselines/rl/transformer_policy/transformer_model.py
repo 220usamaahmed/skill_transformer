@@ -166,7 +166,7 @@ class ActionInference(nn.Module):
         super().__init__()
 
         self.config = config
-
+        self.config.num_states[1]=21
         self.model_type = config.model_type
 
         self.num_inputs = 3
@@ -182,6 +182,7 @@ class ActionInference(nn.Module):
         self.pos_emb = nn.Parameter(
             torch.zeros(1, config.block_size, config.n_embd)
         )
+
         if config.num_skills != 0:
             self.skill_embedding = nn.Parameter(
                 torch.randn(config.num_skills, config.n_embd)
@@ -217,14 +218,17 @@ class ActionInference(nn.Module):
                 ]
             )
 
+
+
         if self.model_type == "reward_conditioned":
             self.ret_emb = nn.Sequential(
                 nn.Linear(1, config.n_embd), nn.Tanh()
             )
 
         self.action_embeddings = nn.Sequential(
-            nn.Linear(config.vocab_size, config.n_embd), nn.Tanh()
+            nn.Linear(config.vocab_size, config.n_embd), nn.Tanh()   ## config.vocab_size is 11
         )
+
         nn.init.normal_(self.action_embeddings[0].weight, mean=0.0, std=0.02)
 
         self.boundaries_mean = torch.linspace(-1, 1, 21).cuda()
@@ -252,8 +256,10 @@ class ActionInference(nn.Module):
             states.shape[-1]
             == self.n_embd // 2 + self.config.num_states[1] + 1
         ):
+
             states, skill_set = torch.split(
-                states, [self.n_embd // 2 + self.config.num_states[1], 1], -1
+             ####   states, [self.n_embd // 2 + self.config.num_states[1], 1], -1
+             states, [self.n_embd // 2 + self.config.num_states[1], 1], -1
             )
         else:
             skill_set = None
@@ -300,7 +306,9 @@ class ActionInference(nn.Module):
 
         elif actions is not None and self.model_type == "bc":
             actions = torch.clone(actions)
-            actions[:, :, [10]] = 0
+
+           # actions[:, :, [10]] = 0
+
             actions = actions.type(torch.float32)
             action_embeddings = self.action_embeddings(
                 actions
@@ -383,12 +391,12 @@ class SkillInference(nn.Module):
         super().__init__()
 
         self.config = config
-
+        self.config.num_states[1]=21
         self.model_type = config.model_type
 
         self.num_inputs = 1
 
-        config.block_size = config.block_size * self.num_inputs
+        config.block_size = config.block_size * self.num_inputs  ## number of input tokens ( related to context length)
 
         self.block_size = config.block_size
 
@@ -426,7 +434,9 @@ class SkillInference(nn.Module):
                     for i in [config.num_states[1]]
                 ]
             )
+        ### config.num_states is [256 for the resnet output, and 19 or whatever for the concatenated fuse_keys obs]
         self.output_head = nn.Linear(config.n_embd, config.num_skills)
+
         self.output_head2 = nn.Linear(config.n_embd, 6)
 
     def _init_weights(self, module):

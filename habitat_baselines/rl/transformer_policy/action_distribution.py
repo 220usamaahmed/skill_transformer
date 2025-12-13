@@ -221,6 +221,7 @@ class MixedDistributionNet(ActionDistributionNet):
 
         num_outputs = self.num_continuous_logits + self.num_discrete_logits
 
+
         self.linear = nn.Linear(num_inputs, num_outputs)
         nn.init.orthogonal_(self.linear.weight, gain=0.01)
         nn.init.constant_(self.linear.bias, 0)

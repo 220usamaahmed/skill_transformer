@@ -5,14 +5,14 @@
 # LICENSE file in the root directory of this source tree.
 import abc
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple,Any
 
 import torch
 from gym import spaces
 from torch import device, nn as nn
 import torch.nn.functional as F
 import numpy as np
-
+from habitat_baselines.config.default import get_config
 from habitat.config import Config
 from habitat.tasks.nav.nav import (
     EpisodicCompassSensor,
@@ -68,6 +68,10 @@ class TransformerResNetPolicy(NetPolicy):
         self.offline_training = policy_config.offline
         self.train_planner = policy_config.train_planner
         self.train_control = policy_config.train_control
+
+      
+
+
         super().__init__(
             TransformerResnetNet(
                 observation_space=observation_space,
@@ -87,7 +91,7 @@ class TransformerResNetPolicy(NetPolicy):
                     k for k in fuse_keys if k not in include_visual_keys
                 ],
                 include_visual_keys=include_visual_keys,
-                use_rgb=policy_config.use_rgb,
+                use_rgb=False,#policy_config.use_rgb,
             ),
             action_space=action_space,
             policy_config=policy_config,
@@ -107,14 +111,15 @@ class TransformerResNetPolicy(NetPolicy):
         self.action_config = policy_config.ACTION_DIST
 
         if self.action_distribution_type == "categorical":
-            self.len_logit = [21 * 7, 3, 21 * 2]
+            self.len_logit = [21 * 7, 21 * 2, 3]
         elif self.action_distribution_type == "gaussian":
-            self.len_logit = [7, 1, 2]
+            self.len_logit = [7, 2, 1]
         elif self.action_distribution_type == "mixed":
             self.len_logit = [
                 21 * 7 if self.action_config.discrete_arm else 7,
-                3,
+                
                 21 * 2 if self.action_config.discrete_base else 2,
+                3,
             ]
         else:
             raise NotImplementedError
@@ -176,7 +181,7 @@ class TransformerResNetPolicy(NetPolicy):
             # fixed input keys.
         )
 
-    def act(
+    def act_original(
         self,
         observations,
         rnn_hidden_states,
@@ -203,8 +208,8 @@ class TransformerResNetPolicy(NetPolicy):
         action = action.float()
         if self.action_distribution_type == "mixed":
             if self.action_config.discrete_base:
-                action[:, 8:10] = self.boundaries_mean[
-                    action[:, 8:10].to(torch.long)
+                action[:, 7:9] = self.boundaries_mean[
+                    action[:, 7:9].to(torch.long)
                 ]
             if self.action_config.discrete_arm:
                 action[:, :7] = self.boundaries_mean[
@@ -212,20 +217,21 @@ class TransformerResNetPolicy(NetPolicy):
                 ]
             # gripper actions are "changes" in gripper states. 
             # Convert back to gripper states as required by the environment.
-            action[:, 7] = (
-                (action[:, 7] == 1).int()
-                + 2 * (action[:, 7] == 0).int()
-                + 3 * (action[:, 7] == 2).int()
-                - 2
-            )
-            mask = action[:, 7:8] == -1
-            action = torch.cat(
-                [action, torch.zeros_like(mask.float())], dim=-1
-            )
+         #   action[:, 9] = (
+          #      torch.argmax(action[:, 9:12]) == 1).int()
+            #    + 2 * (torch.argmax(action[:, 9:12]) == 0).int()
+           #     + 3 * (torch.argmax(action[:,  9:12]) == 2).int()
+             #   - 2
+            #)
+        #    action[:,10:12]=np.array([0,0])
+          #  mask = action[:, 7:8] == -1
+           # action = torch.cat(
+            #    [action, torch.zeros_like(mask.float())], dim=-1
+            #)
         # #============= advance hidden state ===============
         mask = ~torch.any((rnn_hidden_states.sum(-1) == 0), -1)
         rnn_hidden_states[mask] = rnn_hidden_states[mask].roll(-1, 1)
-        rnn_hidden_states[mask, -1, :] = 0
+        rnn_hidden_states[mask, -1, :] = 0   ###this part performs rollout of the rnn_hidden_state, if the buffer of an env is full the buffer will be shifted left by one step and the most recent data will be inserted at the end of the buffer
 
         # #============= reset arm ===============
         B = rnn_hidden_states.shape[0]
@@ -270,8 +276,9 @@ class TransformerResNetPolicy(NetPolicy):
             state_index,
         )
 
-        mask = action[:, 7] == -1
-        action[:, -1] = mask.float()
+       # mask = action[:, 7] == -1   ## this represents the release action which represents the end of the episode, this is because the action space is 7D arm, 1D gripper, 2D base, 1 empty stop action
+                                    ## the total size is 11D
+        #action[:, -1] = mask.float()
 
         return (
             value,
@@ -327,16 +334,19 @@ class TransformerResNetPolicy(NetPolicy):
             raise ValueError
         features, planner_logits = self.net(
             states, None, actions, None, rtgs=rtgs, offline_training=True
-        )
+        )    ### feautures are the logits produced by the action inference module , and planner logits are the output of the planner transformer
+             ###input of the action inference module has 3 tokens per time step and the output (refered to as feautures) is the output of or decoded state token
+        
         # if we are given some desired targets also calculate the loss
         loss = 0
         loss_dict = dict()
-
+        
         if self.train_planner:
             B = actions.shape[0]
 
             aux_logits = planner_logits[1]
             planner_logits = planner_logits[0]
+
 
             # ========================== planner aux loss ============================
             if "all_predicates" in states.keys():
@@ -365,7 +375,7 @@ class TransformerResNetPolicy(NetPolicy):
                 )
                 temp_target = torch.argmax(temp_target.long(), dim=-1)
                 loss_aux = F.cross_entropy(
-                    aux_logits[..., :6].permute(0, 2, 1),
+                    aux_logits[..., :6].permute(0, 2, 1),  
                     temp_target.long(),
                     label_smoothing=0.05,
                     reduction="none",
@@ -379,7 +389,8 @@ class TransformerResNetPolicy(NetPolicy):
                 loss = loss + loss_aux
                 accuracy_aux = torch.sum(
                     torch.argmax(
-                        aux_logits[mask_open_skill][..., 4:10], dim=-1
+                    #    aux_logits[mask_open_skill][..., 4:10], dim=-1   ####### This line is very weired, I guess the index should be 1:10
+                    aux_logits[mask_open_skill][..., 1:10], dim=-1 
                     )
                     == temp_target[mask_open_skill].long()
                 ) / np.prod(temp_target[mask_open_skill].shape)
@@ -409,6 +420,12 @@ class TransformerResNetPolicy(NetPolicy):
                 }
             )
             loss = loss + loss_p
+            
+            #for tran in range(temp_target.shape[1]):
+           #     print("actual skill == ", temp_target[0,tran,:])
+            #    print("estimated skill == " , torch.argmax(planner_logits[0,tran,:]))
+           # input()
+
 
         if self.train_control:
             if self.action_distribution_type == "categorical":
@@ -418,19 +435,20 @@ class TransformerResNetPolicy(NetPolicy):
                 distribution = self.action_distribution(features)
                 logits = distribution.mean
             elif self.action_distribution_type == "mixed":
-                logits = self.action_distribution(features, return_logits=True)
+                logits = self.action_distribution(features, return_logits=True)   ## this is just a linear projection for dimensionality
+
             else:
                 raise NotImplementedError
 
             # ======================== separate logits ==========================
-            logits_arm, logits_pick, logits_loc = torch.split(
+            logits_arm, logits_loc, logits_pick = torch.split(
                 logits, self.len_logit, -1
             )
 
             # =========================== locomotion ============================
             if self.action_config.discrete_base:
                 temp_target = (
-                    torch.bucketize(targets[:, :, 8:10], self.boundaries) - 1
+                    torch.bucketize(targets[:, :, 7:9], self.boundaries) - 1
                 )
                 logits_loc = logits_loc.view(*logits_loc.shape[:2], 2, 21)
                 loss1 = self.focal_loss_loc(
@@ -442,7 +460,7 @@ class TransformerResNetPolicy(NetPolicy):
                     == temp_target[:, :, :]
                 ) / np.prod(temp_target[:, :, :].shape)
             else:
-                temp_target = targets[:, :, 8:10]
+                temp_target = targets[:, :, 7:9]
                 loss1 = F.mse_loss(logits_loc, temp_target)
 
             # =========================== arm action ============================
@@ -463,15 +481,22 @@ class TransformerResNetPolicy(NetPolicy):
                 temp_target = targets[:, :, :7]
                 loss2 = F.mse_loss(logits_arm, temp_target)
 
+
             # ========================= gripper action ==========================
+
             loss3 = self.focal_loss_pick(
-                logits_pick.permute(0, 2, 1), targets[:, :, 10].long()
+                logits_pick.permute(0, 2, 1), targets[:, :, 9].long()
             )
             accuracy3 = torch.sum(
                 torch.argmax(logits_pick[:, :, :], dim=-1)
-                == targets[:, :, 10].long()
-            ) / np.prod(targets[:, :, 10].shape)
+                == targets[:, :, 9].long()
+            ) / np.prod(targets[:, :, 9].shape)
+         #   print("actions shape == " , temp_target.shape)
 
+         #   for tran in range (temp_target.shape[2]):
+          #      print("actual action == {} =".format(targets[0,tran,:]))
+           #     print("estimated action == {}".format(logits[0,tran,:]))
+            #input()
             # ========================== aux loss ============================
 
             loss_dict.update(
@@ -508,10 +533,11 @@ class TransformerResNetPolicy(NetPolicy):
                     }
                 )
 
+
             loss1 = torch.exp(-self.loss_vars[0]) * loss1 + self.loss_vars[0]
             loss2 = torch.exp(-self.loss_vars[1]) * loss2 + self.loss_vars[1]
             loss3 = torch.exp(-self.loss_vars[2]) * loss3 + self.loss_vars[2]
-            loss = loss + loss1 + loss2 + loss3
+            loss = loss + loss1 + loss2 + loss3   ## the first loss is for the planner and the three other losses are for the action inference and they have a trainable weights on the loss
         return loss, loss_dict
 
     def get_policy_info(self, infos, dones):
@@ -591,6 +617,224 @@ class TransformerResNetPolicy(NetPolicy):
             self.net.timeout[0] -= 20
 
 
+
+
+
+
+
+
+
+
+
+
+    @torch.no_grad()
+    def act(
+        self,
+        observations: Dict[str, torch.Tensor],
+        rnn_hidden_states: torch.Tensor,
+        prev_actions: torch.Tensor,
+        masks: torch.Tensor,
+        deterministic: bool = False,
+        rtgs: torch.Tensor = None,
+        envs_to_pause=None,
+    ) -> Dict[str, Any]:
+        """
+        Produce the action for the *next single time step* for each environment.
+
+        Arguments
+        ---------
+        observations:
+            Dict mapping obs names -> tensors.
+            Shapes are (B, ...) for 1D features, (B, C, H, W) for images.
+            This should already be on the same device as the policy.
+
+        rnn_hidden_states:
+            Rolling transformer context buffer of shape:
+                (B, context_length, slot_dim)
+            Each "slot" along dimension 1 stores information for one time step
+            (state embedding, skill field, RTG, prev_action, etc.), as defined
+            in TransformerResnetNet.forward.
+            This is passed back and forth between calls.
+
+        prev_actions:
+            Tensor of shape (B, action_dim).
+            Action actually executed at the *previous* step for each env.
+            For the very first step of an episode, this can be zeros.
+
+        masks:
+            Tensor of shape (B,).
+            - 1.0  => episode is continuing for that env.
+            - 0.0  => episode just reset for that env.
+            Used inside the backbone to zero out the context for reset envs.
+
+        deterministic:
+            If True, the action head will return the mode/mean instead of sampling.
+
+        rtgs:
+            Optional "return-to-go" tensor of shape (B, 1) or (B, T, 1),
+            if you trained with RTG conditioning. Otherwise None.
+
+        envs_to_pause:
+            Optional list of env indices that are paused (not used here
+            unless you integrate multi-env pausing logic).
+
+        Returns
+        -------
+        A dict with:
+            "actions":           (B, action_dim)
+            "rnn_hidden_states": updated context buffer
+            "prev_actions":      same as "actions" (for feeding next call)
+            "extra":             any extra info the backbone returned
+        """
+
+        # ---------------------------------------------------------
+        # 0. Setup: infer batch size, device, and initialize memory
+        # ---------------------------------------------------------
+        # Infer batch size from masks (all other batch dims must match)
+        B = prev_actions.shape[0]
+
+        # Pick device from one of the inputs (they should all match)
+        device = prev_actions.device
+
+        # Initialize the rolling context buffer the first time we call act.
+        # We allocate a fixed window length = context_length. The "slot_dim"
+        # (size of the last dimension) is determined by the backbone.
+        if rnn_hidden_states is None or rnn_hidden_states.numel() == 0:
+            # The net knows how big each time-step slot is; we can query it.
+            # If you don't have such an attribute, you can hardcode or compute it.
+            slot_dim = self.net.rnn_state_dim  # e.g., defined in TransformerResnetNet.__init__
+            rnn_hidden_states = torch.zeros(
+                B,
+                self.context_length,
+                slot_dim,
+                device=device,
+                dtype=torch.float32,
+            )
+
+        # Make sure shapes are consistent with the current batch size
+        # (e.g. if you change number of envs between runs).
+        if rnn_hidden_states.shape[0] != B:
+            raise ValueError(
+                f"rnn_hidden_states batch dim ({rnn_hidden_states.shape[0]}) "
+                f"does not match masks batch dim ({B})."
+            )
+        # If prev_actions has wrong batch size, re-init it
+        if prev_actions is None or prev_actions.shape[0] != B:
+            prev_actions = torch.zeros(
+                B, self.action_dim, device=device, dtype=torch.float32
+            )
+
+        # Ensure contiguity to avoid subtle CUDA kernel issues
+        rnn_hidden_states = rnn_hidden_states.contiguous()
+        prev_actions = prev_actions.contiguous()
+
+        # ---------------------------------------------------------
+        # 1. Maintain the rolling window: keep only recent context
+        # ---------------------------------------------------------
+        # We want rnn_hidden_states[b] (for each env b) to always hold *at most*
+        # self.context_length time steps. This buffer is filled step-by-step
+        # by the backbone. When it becomes full (no zero rows left), we
+        # "roll" it to the left (drop the oldest step) and zero the last slot.
+
+        # For each env b, rnn_hidden_states[b] has shape (Tctx, slot_dim).
+        # If any row is all zeros, that indicates a *free* slot (not yet used).
+        # We detect envs whose buffer is already *full* (no zeros left).
+        # Sum over the slot_dim, compare to zero ⇒ True for zero-rows.
+        zero_rows = (rnn_hidden_states.sum(-1) == 0)  # (B, Tctx) bool
+
+        # torch.any(zero_rows, -1) is True if there is at least one zero-row
+        # in that env's buffer. Negating (~) gives True if the env is *full*.
+        mask_full = ~torch.any(zero_rows, dim=-1)  # (B,) bool
+
+        if mask_full.any():
+            # For envs with a full buffer, roll their context along the time axis:
+            # time t becomes t-1, etc. The last slot wraps around but we will zero it.
+            rnn_hidden_states[mask_full] = rnn_hidden_states[mask_full].roll(
+                shifts=-1, dims=1
+            )
+            # Now explicitly zero the last slot; this is where the *new* time step
+            # will be written by the backbone.
+            rnn_hidden_states[mask_full, -1, :] = 0.0
+
+        # Important: we do *not* choose the current index here. The backbone
+        # (TransformerResnetNet.forward) will:
+        #   - zero out envs whose masks == 0,
+        #   - find the first all-zero row per env,
+        #   - write the new step there,
+        #   - run planner/controller transformer,
+        #   - and return features for that "current step".
+
+        # ---------------------------------------------------------
+        # 2. Call the transformer backbone to update context + get features
+        # ---------------------------------------------------------
+        # The backbone does:
+        #   - build state embeddings from observations (images + 1D features),
+        #   - maintain its internal skill/timeout/reset_mask state,
+        #   - write the current step into rnn_hidden_states at the first empty slot,
+        #   - run the planner transformer (skill + aux),
+        #   - run the controller transformer (low-level actions),
+        #   - return JUST the features for the current time step for each env.
+        ctrl_features_t, rnn_hidden_states, extra = self.net.forward(
+            observations=observations,
+            rnn_hidden_states=rnn_hidden_states,
+            prev_actions=prev_actions,
+            masks=masks,
+            rnn_build_seq_info=None,
+            rtgs=rtgs,
+            offline_training=False,  # online / acting mode
+            envs_to_pause=envs_to_pause,
+        )
+        # ctrl_features_t: shape (B, hidden_dim_for_action_head)
+
+        # ---------------------------------------------------------
+        # 3. Turn controller features into an action (next step only)
+        # ---------------------------------------------------------
+        # Build the action distribution from the controller features at the
+        # *current* timestep only. This head knows how to parameterize the
+        # arm/base/gripper distributions (Gaussian / categorical / mixed).
+        dist = self.action_distribution(ctrl_features_t)
+
+        if deterministic:
+            # Use the mode of the distribution (e.g., mean for Gaussians,
+            # argmax for categoricals) for deterministic evaluation.
+            action = dist.mode()
+        else:
+            # Sample a stochastic action (and, optionally, log-prob).
+            action = dist.sample()
+
+        # Ensure shape is (B, action_dim) and on the correct device
+        action = action.view(B, self.action_dim).to(device)
+
+        # ---------------------------------------------------------
+        # 4. Prepare outputs for the caller
+        # ---------------------------------------------------------
+        # We treat the produced action as the "prev_actions" for the next call.
+        next_prev_actions = action.detach()
+
+        return {
+            "actions": action,                        # (B, action_dim)
+            "rnn_hidden_states": rnn_hidden_states,   # updated context window
+            "prev_actions": next_prev_actions,        # for next step
+            "extra": extra,                           # optional dict with planner/aux info
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class TransformerResnetNet(nn.Module):
     """Network which passes the input image through CNN and concatenates
     goal vector with CNN's output and passes that through RNN.
@@ -625,6 +869,8 @@ class TransformerResnetNet(nn.Module):
         else:
             num_actions = get_num_actions(action_space)
 
+        num_actions=12  ### added by me to control the dimensionality of the actions 
+        
         rnn_input_size = 0
         self.include_visual_keys = include_visual_keys
 
@@ -714,6 +960,7 @@ class TransformerResnetNet(nn.Module):
                     nn.ReLU(True),
                 )
         self._hxs_dim = (self._hidden_size // 2) + rnn_input_size + num_actions
+
         self._hxs_dim += 1 if num_skills != 0 else 0
         self._num_actions = num_actions
         self.action_dim = self._num_actions
@@ -793,12 +1040,14 @@ class TransformerResnetNet(nn.Module):
                 visual_feats = observations["visual_features"]
             else:
                 visual_feats = self.visual_encoder(observations)
+
                 visual_feats = self.visual_fc(visual_feats)
                 x.append(visual_feats)
                 if self.visual_encoder_rgb is not None:
                     visual_feats = self.visual_encoder_rgb(observations)
                     visual_feats = self.visual_fc_rgb(visual_feats)
                     x.append(visual_feats)
+
 
         if self._fuse_keys is not None:
             fuse_states = torch.cat(
@@ -811,24 +1060,29 @@ class TransformerResnetNet(nn.Module):
 
         if offline_training:
             # Move valid state-action-reward pair to the left
+
             out2 = self.planner_encoder(x)
+            ## observation skills is represented by an integer 
             if "skill" in observations.keys():
                 x = torch.cat(
                     [x, observations["skill"].reshape(B, -1, 1).float()],
                     dim=-1,
                 )
+            ### this part is added by me and it should be modified
+            actions_for_token =prev_actions 
+
             out = self.state_encoder(
                 x,
-                prev_actions,
+                actions_for_token,
                 rtgs=rtgs,
             )
             return out, out2
 
-        rnn_hidden_states *= masks.view(-1, 1, 1)
+        rnn_hidden_states *= masks.view(-1, 1, 1)  ##set the states of the reseted (done)envs to zeros
 
         current_context = torch.argmax(
             (rnn_hidden_states.sum(-1) == 0).float(), -1
-        )
+        )          ### find the current context (time step in the window size) index
 
         # Write obs to context
         # print(
@@ -839,7 +1093,7 @@ class TransformerResnetNet(nn.Module):
         action_dim = self.action_dim
 
         rnn_hidden_states[
-            torch.arange(B), current_context, :-obs_dim
+            torch.arange(B), current_context, :-obs_dim   ### only state, without actions or skill
         ] = x.view(B, -1)
 
         # Write actions to context
@@ -853,7 +1107,7 @@ class TransformerResnetNet(nn.Module):
         self.predicted_dist = predicted_dist[torch.arange(B), current_context]
         rnn_hidden_states[
             torch.arange(B), current_context, -obs_dim
-        ] = torch.argmax(out[torch.arange(B), current_context], dim=-1).float()
+        ] = torch.argmax(out[torch.arange(B), current_context], dim=-1).float()   ### add the estimated skill by the planner to the rnn state before feeding it to the action inference
 
         if not hasattr(self, "cur_skill"):
             self.cur_skill = torch.zeros(B, device=rnn_hidden_states.device)
@@ -876,10 +1130,10 @@ class TransformerResnetNet(nn.Module):
 
         mask = (
             rnn_hidden_states[torch.arange(B), current_context, -obs_dim]
-            == self.cur_skill[state_index]
+            == self.cur_skill[state_index]     ### check if the current skill is the same as the previous skill (at the previous time step)
         )
         self.timeout[state_index] += mask.float()
-        self.timeout[state_index] *= mask.float()
+        self.timeout[state_index] *= mask.float()  ### accumlates the total time spent in the current skill
 
         # give a timeout reset to the skills, consistent with the expert behavior
         mask = self.timeout[state_index] > 200 & (

@@ -18,7 +18,7 @@ from torch.utils.data import (
 )
 
 from habitat import Config, logger
-from habitat_baselines.transformer_policy.dataset_utils import producer
+from habitat_baselines.rl.transformer_policy.dataset_utils import producer
 from habitat_baselines.common.tensor_dict import TensorDict
 
 
@@ -31,6 +31,7 @@ class StateActionReturnDataset(Dataset):
         self.done_idxs = done_idxs
         self.rtgs = rtgs
         self.timesteps = timesteps
+        print("initiated StateActionReturnDataset ")
 
     def __len__(self):
         assert (
@@ -39,11 +40,14 @@ class StateActionReturnDataset(Dataset):
         return len(self.actions) - self.block_size
 
     def __getitem__(self, idx):
+
         block_size = self.block_size
         done_idx = min(
             self.done_idxs[np.searchsorted(self.done_idxs, idx)],
             idx + block_size,
         )
+      #  print("original idx == " , idx)
+       # print("done index == " , done_idx)
         idx = done_idx - block_size
 
         if idx < 0:
@@ -52,6 +56,10 @@ class StateActionReturnDataset(Dataset):
                 f"ERROR on indexing, idx: {idx}, done_idx: {done_idx}, {self.done_idxs}"
             )
         states = self.data[idx:done_idx]
+     #   print("idx == " , idx)
+      #  print("self.data idx == " , self.data[0] )
+      #  print("len(states) == " , len(states))
+
         assert len(states) == self.block_size, "Error on states length"
 
         actions = torch.tensor(
@@ -70,6 +78,7 @@ class StateActionReturnDataset(Dataset):
 
     def __getindex__(self, idx):
         block_size = self.block_size
+     #   print("self.done_idxs == ", self.done_idxs)
         try:
             done_idx = min(
                 self.done_idxs[np.searchsorted(self.done_idxs, idx)],
@@ -89,6 +98,8 @@ class StateActionReturnDataset(Dataset):
         context_length: int = 30,
     ):
         obss, actions, done_idxs, rtg, timesteps = buffer
+     #   print("in from config")
+      #  print("actions in config == " , actions.shape)
         return cls(obss, context_length, actions, done_idxs, rtg, timesteps)
 
 
@@ -100,42 +111,56 @@ class RollingDataset(IterableDataset):
             self,
             config: Config,
             context_length: int,
-            sampler_params: Tuple,
+        #    sampler_params: Tuple,
             dataset_context: Dict,
-            world_rank: bool,
+         #   world_rank: bool,
+            uploaded_dataset=None,
         ):
+            print("in the DatasetIterator init function")
             self.config = config
             self.context_length = context_length
             self.dataset_context = dataset_context
-            self.world_rank = world_rank
-            num_replicas, rank, self.seed = sampler_params
-            assert (num_replicas is None) == (
-                rank is None
-            ), "Local or Distributed Training? "
-            if num_replicas is None:
-                self._is_distributed = False
-            else:
-                self.num_replicas = num_replicas
-                self.rank = rank
-                self._is_distributed = True
-
+       #     self.world_rank = world_rank
+         #   num_replicas, rank, self.seed = sampler_params
+        #    assert (num_replicas is None) == (
+         #       rank is None
+          #  ), "Local or Distributed Training? "
+           # if num_replicas is None:
+            self._is_distributed = False
+            #else:
+             #   self.num_replicas = num_replicas
+              #  self.rank = rank
+               # self._is_distributed = True
+            self.seed=0
             self.dataset_context["num_iterated"] = 0
             self.dataset_context["num_init"] = 0
             self.num_iterated_epoch = 0
             self.queue = deque()
             self.producer = None
             self.batch_idx = []
+            self.uploaded_dataset=uploaded_dataset
+         #########################   self.init_dataset()
+        #    self.dataset = StateActionReturnDataset.from_config(
+         #       self.uploaded_dataset, self.context_length
+         #   )
+          #  self.sampler = RandomSampler(self.dataset)
 
         def init_dataset(self):
+            self.seed_epoch=0
             assert hasattr(
                 self, "seed_epoch"
             ), "Set epoch before Dataloader loads"
-
-            while len(self.queue) == 0:
-                time.sleep(1)
+            
+            
+            print("in the init_dataset function")
+            
+           # while len(self.queue) == 0:
+            #    time.sleep(1)
             self.dataset = StateActionReturnDataset.from_config(
-                self.queue.popleft(), self.context_length
+                self.uploaded_dataset, self.context_length
             )
+
+            time.sleep(10)
             self.dataset_context["num_init"] += 1
 
             self.sampler = RandomSampler(self.dataset)  # RandomSampler
@@ -143,7 +168,7 @@ class RollingDataset(IterableDataset):
         def __iter__(self):
             self.num_iterated_epoch = 0
             self.batch_idx = []
-
+            '''
             worker_info = get_worker_info()
             self.num_workers = (
                 worker_info.num_workers - 1 if worker_info is not None else 0
@@ -163,7 +188,8 @@ class RollingDataset(IterableDataset):
                     ),
                 )  # config, np.RNG, queue, verbose
                 self.producer.start()
-
+            '''
+            print("in the iter function of DatasetIterator ")
             self.init_dataset()
             self.sampler_iterator = iter(self.sampler)
 
@@ -176,8 +202,9 @@ class RollingDataset(IterableDataset):
                 idx = next(self.sampler_iterator)
             except StopIteration:
                 raise StopIteration
-
+          #  print("idx == " , idx)
             idx_list = self.dataset.__getindex__(idx)
+         #   print("idx_list == " , idx_list)
             self.batch_idx.append(idx_list)
             return None
 
@@ -193,12 +220,14 @@ class RollingDataset(IterableDataset):
         self,
         config: Config,
         context_length: int,
-        sampler_params: Tuple,
+    #    sampler_params: Tuple,
         dataset_context: dict,
-        world_rank: bool,
+  #      world_rank: bool,
+        uploaded_dataset=None,
     ):
+        print("in the rolling dataset init function")
         self.iterator = self.DatasetIterator(
-            config, context_length, sampler_params, dataset_context, world_rank
+            config, context_length, dataset_context,uploaded_dataset=uploaded_dataset,
         )
 
     def __iter__(self):
@@ -209,14 +238,32 @@ class RollingDataset(IterableDataset):
 
     def get_batch(self, data):
         B = len(self.iterator.batch_idx)
-        batch_idx = torch.cat(self.iterator.batch_idx)
+    #    print("B == " , B)
+    #    print("self.iterator.batch_idx == " , self.iterator.batch_idx)
+
+        batch_idx = torch.cat(self.iterator.batch_idx).to(dtype=torch.long)
         self.iterator.batch_idx = []
+      #  print("batch idx == ", batch_idx)
+    #    print("batch idx shape== ", batch_idx.shape)
+        
         states = self.iterator.dataset.data[batch_idx]
+        
+     #   print("batch_idx == ", batch_idx)
+       # print("keys == " , self.iterator.dataset.data[0].keys())
+      #  print("skills in dataset == " , states["skill"])
+      #  print("skills == ", self.iterator.dataset.data[:]["skill"])
+     #   print("skills batch index == " , self.iterator.dataset.data[batch_idx]["skill"])
+
+
+
         actions = self.iterator.dataset.actions[batch_idx]  # (block_size, 1)
+
         rtgs = self.iterator.dataset.rtgs[batch_idx]
         timesteps = self.iterator.dataset.timesteps[
             batch_idx[:: self.iterator.context_length]
         ]
+        
+
 
         return (
             states,

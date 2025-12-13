@@ -84,7 +84,7 @@ RL:
           action_distribution_type: "gaussian"
           AT_RESTING_THRESHOLD: 0.15
           OBS_SKILL_INPUTS: []
-          LOAD_CKPT_FILE: "data/models/opencab.pth"
+          LOAD_CKPT_FILE: "data/models/open_drawer.pth"
           MAX_SKILL_STEPS: 200
           START_ZONE_RADIUS: 0.3
           FORCE_END_ON_TIMEOUT: False
@@ -95,7 +95,7 @@ RL:
           action_distribution_type: "gaussian"
           AT_RESTING_THRESHOLD: 0.15
           OBS_SKILL_INPUTS: []
-          LOAD_CKPT_FILE: "data/models/openfridge.pth"
+          LOAD_CKPT_FILE: "data/models/open_fridge.pth"
           MAX_SKILL_STEPS: 200
           START_ZONE_RADIUS: 0.3
           FORCE_END_ON_TIMEOUT: False
@@ -184,10 +184,10 @@ RL:
         pick: "NN_PICK"
         place: "NN_PLACE"
         nav: "NN_NAV"
-        nav_to_receptacle: "NN_NAV"
+      #  nav_to_receptacle: "NN_NAV"
         wait: "WAIT_SKILL"
         reset_arm: "RESET_ARM_SKILL"
-        pick_offset: "NN_PICK_OFFSET"
+       # pick_offset: "NN_PICK_OFFSET"
 
   PPO:
     # ppo params

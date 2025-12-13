@@ -1,14 +1,12 @@
-from collections import OrderedDict
-
 import gym.spaces as spaces
 import numpy as np
 import torch
 
+from habitat.config import Config as CN
 from habitat.core.spaces import ActionSpace
 from habitat_baselines.common.baseline_registry import baseline_registry
 from habitat_baselines.common.logging import baselines_logger
 from habitat_baselines.common.tensor_dict import TensorDict
-from habitat_baselines.config.default import get_config
 from habitat_baselines.rl.hrl.skills.skill import SkillPolicy
 from habitat_baselines.utils.common import get_num_actions
 
@@ -50,7 +48,6 @@ class NnSkillPolicy(SkillPolicy):
         self._filtered_action_space = filtered_action_space
         self._ac_start = 0
         self._ac_len = get_num_actions(filtered_action_space)
-        self._did_want_done = torch.zeros(self._batch_size)
 
         for k, space in action_space.items():
             if k not in filtered_action_space.spaces.keys():
@@ -77,26 +74,8 @@ class NnSkillPolicy(SkillPolicy):
 
     def to(self, device):
         super().to(device)
-        self._did_want_done = self._did_want_done.to(device)
         if self._wrap_policy is not None:
             self._wrap_policy.to(device)
-
-    def on_enter(
-        self,
-        skill_arg,
-        batch_idxs,
-        observations,
-        rnn_hidden_states,
-        prev_actions,
-    ):
-        super().on_enter(
-            skill_arg,
-            batch_idxs,
-            observations,
-            rnn_hidden_states,
-            prev_actions,
-        )
-        self._did_want_done *= 0.0
 
     def _get_filtered_obs(self, observations, cur_batch_idx) -> TensorDict:
         return TensorDict(
@@ -129,34 +108,35 @@ class NnSkillPolicy(SkillPolicy):
             masks,
             deterministic,
         )
-        full_action = torch.zeros(prev_actions.shape, device=masks.device)
+        full_action = torch.zeros(prev_actions.shape)
         full_action[:, self._ac_start : self._ac_start + self._ac_len] = action
-        self._did_want_done[cur_batch_idx] = full_action[
-            :, self._stop_action_idx
-        ]
         return full_action, rnn_hidden_states
 
     @classmethod
-    def from_config(
-        cls, config, observation_space, action_space, batch_size, full_config
-    ):
+    def from_config(cls, config, observation_space, action_space, batch_size):
         # Load the wrap policy from file
         if len(config.LOAD_CKPT_FILE) == 0:
-            ckpt_dict = {}
-            policy_cfg = get_config(config.FORCE_CONFIG_FILE)
-        else:
-            try:
-                ckpt_dict = torch.load(
-                    config.LOAD_CKPT_FILE, map_location="cpu"
-                )
-            except FileNotFoundError as e:
-                raise FileNotFoundError(
-                    "Could not load neural network weights for skill."
-                ) from e
+            raise ValueError(
+                f"Skill {config.skill_name}: Need to specify LOAD_CKPT_FILE"
+            )
 
-            policy_cfg = ckpt_dict["config"]
-
+        ckpt_dict = torch.load(config.LOAD_CKPT_FILE, map_location="cpu")
         policy = baseline_registry.get_policy(config.name)
+        policy_cfg = ckpt_dict["config"]
+
+        if "GYM" not in policy_cfg.TASK_CONFIG:
+            # Support loading legacy policies
+            # TODO: Remove this eventually and drop support for policies
+            # trained on older version of codebase.
+            policy_cfg.defrost()
+            policy_cfg.TASK_CONFIG.GYM = CN()
+            policy_cfg.TASK_CONFIG.GYM.OBS_KEYS = list(
+                set(
+                    policy_cfg.RL.POLICY.include_visual_keys
+                    + policy_cfg.RL.GYM_OBS_KEYS
+                )
+            )
+            policy_cfg.freeze()
 
         expected_obs_keys = policy_cfg.TASK_CONFIG.GYM.OBS_KEYS
         filtered_obs_space = spaces.Dict(
@@ -172,12 +152,10 @@ class NnSkillPolicy(SkillPolicy):
         )
 
         filtered_action_space = ActionSpace(
-            OrderedDict(
-                [
-                    (k, action_space[k])
-                    for k in policy_cfg.TASK_CONFIG.TASK.POSSIBLE_ACTIONS
-                ]
-            )
+            {
+                k: action_space[k]
+                for k in policy_cfg.TASK_CONFIG.TASK.POSSIBLE_ACTIONS
+            }
         )
 
         if "ARM_ACTION" in filtered_action_space.spaces and (
@@ -199,19 +177,19 @@ class NnSkillPolicy(SkillPolicy):
         actor_critic = policy.from_config(
             policy_cfg, filtered_obs_space, filtered_action_space
         )
-        if len(ckpt_dict) > 0:
-            try:
-                actor_critic.load_state_dict(
-                    {  # type: ignore
-                        k[len("actor_critic.") :]: v
-                        for k, v in ckpt_dict["state_dict"].items()
-                    }
-                )
 
-            except Exception as e:
-                raise ValueError(
-                    f"Could not load checkpoint for skill {config.skill_name} from {config.LOAD_CKPT_FILE}"
-                ) from e
+        try:
+            actor_critic.load_state_dict(
+                {  # type: ignore
+                    k[len("actor_critic.") :]: v
+                    for k, v in ckpt_dict["state_dict"].items()
+                }
+            )
+
+        except Exception as e:
+            raise ValueError(
+                f"Could not load checkpoint for skill {config.skill_name} from {config.LOAD_CKPT_FILE}"
+            ) from e
 
         return cls(
             actor_critic,

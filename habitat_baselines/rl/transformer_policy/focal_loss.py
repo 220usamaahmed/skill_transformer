@@ -66,10 +66,13 @@ class FocalLoss(nn.Module):
             return torch.tensor(0.)
         x = x[unignored_mask]
 
+
+
         # compute weighted cross entropy term: -alpha * log(pt)
         # (alpha is already part of self.nll_loss)
         log_p = F.log_softmax(x, dim=-1)
         ce = self.nll_loss(log_p, y)
+
 
         # get true class column from each row
         all_rows = torch.arange(len(x))

@@ -5,7 +5,6 @@ from typing import Any, List, Type
 from habitat import Config, ThreadedVectorEnv, VectorEnv, logger, make_dataset
 from habitat.utils.gym_definitions import make_gym_from_config
 
-
 def construct_envs(
     config: Config,
     workers_ignore_signals: bool = False,
