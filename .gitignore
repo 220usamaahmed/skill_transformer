@@ -100,10 +100,7 @@ data
 /plots/outputs
 wandb/
 
-checkpoints/*
-!checkpoints/tidy_house/
-checkpoints/tidy_house/*
-!checkpoints/tidy_house/.gitkeep
+check_points/*
 
 # Temporary
 configs_backup
