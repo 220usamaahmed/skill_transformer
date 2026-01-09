@@ -20,7 +20,7 @@ def read_dataset(
     rng: np.random.Generator,
     context_length: int = 30,
     epoch_number=0,
-    num_files_per_epoch=5,
+    num_files_per_epoch=8,
 ):
     obss = []
     actions = []

@@ -518,7 +518,7 @@ class TransformerTrainer(BaseRLTrainer):
             np.random.Generator,
             30,
             epoch_number=epoch_num,
-            num_files_per_epoch=5,
+            num_files_per_epoch=8,
         )
         print(
             "dataset size for the current epoch {} == {}".format(
