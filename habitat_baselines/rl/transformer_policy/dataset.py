@@ -46,6 +46,7 @@ class StateActionReturnDataset(Dataset):
             self.done_idxs[np.searchsorted(self.done_idxs, idx)],
             idx + block_size,
         )
+
       #  print("original idx == " , idx)
        # print("done index == " , done_idx)
         idx = done_idx - block_size
@@ -89,6 +90,7 @@ class StateActionReturnDataset(Dataset):
                 self.done_idxs[np.searchsorted(self.done_idxs, idx) - 1],
                 idx + block_size,
             )
+
         return torch.arange(done_idx - block_size, done_idx)
 
     @classmethod
