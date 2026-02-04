@@ -151,6 +151,8 @@ class ResNetEncoder(nn.Module):
         self._n_input_channels = sum(
             observation_space.spaces[k].shape[2] for k in self.visual_keys
         )
+        
+
 
         if self._n_input_channels > 0 and use_input_norm:
             self.running_mean_and_var: nn.Module = RunningMeanAndVar(
@@ -230,11 +232,14 @@ class ResNetEncoder(nn.Module):
             cnn_input.append(obs_k)
 
         x = torch.cat(cnn_input, dim=1)
+     #   print("x shape == " , x.shape)
         x = F.avg_pool2d(x, 2)
 
         x = self.running_mean_and_var(x)
         x = self.backbone(x)
         x = self.compression(x)
+      #  print("output shape == ", x.shape)
+
         return x
 
 

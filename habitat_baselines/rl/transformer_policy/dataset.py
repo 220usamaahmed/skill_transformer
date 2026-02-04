@@ -47,8 +47,8 @@ class StateActionReturnDataset(Dataset):
             idx + block_size,
         )
 
-      #  print("original idx == " , idx)
-       # print("done index == " , done_idx)
+        #print("original idx == " , idx)
+        #print("done index == " , done_idx)
         idx = done_idx - block_size
 
         if idx < 0:
@@ -57,9 +57,11 @@ class StateActionReturnDataset(Dataset):
                 f"ERROR on indexing, idx: {idx}, done_idx: {done_idx}, {self.done_idxs}"
             )
         states = self.data[idx:done_idx]
-     #   print("idx == " , idx)
-      #  print("self.data idx == " , self.data[0] )
-      #  print("len(states) == " , len(states))
+        #print("idx == " , idx)
+        
+        #print("self.data idx == " , self.data[0] )
+       # print("len(states) == " , len(states))
+
 
         assert len(states) == self.block_size, "Error on states length"
 
@@ -114,6 +116,7 @@ class RollingDataset(IterableDataset):
             config: Config,
             context_length: int,
         #    sampler_params: Tuple,
+            seed: int,
             dataset_context: Dict,
          #   world_rank: bool,
             uploaded_dataset=None,
@@ -133,7 +136,7 @@ class RollingDataset(IterableDataset):
              #   self.num_replicas = num_replicas
               #  self.rank = rank
                # self._is_distributed = True
-            self.seed=0
+            self.seed=seed
             self.dataset_context["num_iterated"] = 0
             self.dataset_context["num_init"] = 0
             self.num_iterated_epoch = 0
@@ -148,7 +151,7 @@ class RollingDataset(IterableDataset):
           #  self.sampler = RandomSampler(self.dataset)
 
         def init_dataset(self):
-            self.seed_epoch=0
+            self.seed_epoch=self.seed
             assert hasattr(
                 self, "seed_epoch"
             ), "Set epoch before Dataloader loads"
@@ -223,13 +226,14 @@ class RollingDataset(IterableDataset):
         config: Config,
         context_length: int,
     #    sampler_params: Tuple,
+        seed: int,
         dataset_context: dict,
   #      world_rank: bool,
         uploaded_dataset=None,
     ):
         print("in the rolling dataset init function")
         self.iterator = self.DatasetIterator(
-            config, context_length, dataset_context,uploaded_dataset=uploaded_dataset,
+            config, context_length, seed,dataset_context,uploaded_dataset=uploaded_dataset,
         )
 
     def __iter__(self):
@@ -246,7 +250,8 @@ class RollingDataset(IterableDataset):
         batch_idx = torch.cat(self.iterator.batch_idx).to(dtype=torch.long)
         self.iterator.batch_idx = []
       #  print("batch idx == ", batch_idx)
-    #    print("batch idx shape== ", batch_idx.shape)
+      #  print("batch idx shape== ", batch_idx.shape)
+      #  input()
         
         states = self.iterator.dataset.data[batch_idx]
         

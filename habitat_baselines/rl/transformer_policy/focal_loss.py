@@ -70,6 +70,7 @@ class FocalLoss(nn.Module):
 
         # compute weighted cross entropy term: -alpha * log(pt)
         # (alpha is already part of self.nll_loss)
+
         log_p = F.log_softmax(x, dim=-1)
         ce = self.nll_loss(log_p, y)
 

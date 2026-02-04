@@ -335,6 +335,7 @@ class ActionInference(nn.Module):
                 token_embeddings[
                     :, (self.num_inputs - 1) :: (self.num_inputs), :
                 ] = action_embeddings
+               # print("action index == " , self.num_inputs - 1)
             else:
                 raise NotImplementedError
         elif actions is not None and self.model_type == "bc_no_skill":
@@ -368,10 +369,13 @@ class ActionInference(nn.Module):
         position_embeddings = self.pos_emb[:, : token_embeddings.shape[1], :]
         x = token_embeddings + position_embeddings
         if self.reg_flags["outer_dropout"]:
+
             x = self.drop(x)
         x = self.blocks(x)
         if self.reg_flags["outer_layernorm"]:
+
             x = self.ln_f(x)
+
 
         if actions is not None and self.model_type == "reward_conditioned":
             return x[:, (self.num_inputs - 2) :: (self.num_inputs), :]

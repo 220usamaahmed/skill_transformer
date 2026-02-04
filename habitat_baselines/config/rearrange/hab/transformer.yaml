@@ -43,7 +43,7 @@ RL:
         use_std_param: true
         temperature: 1.0
       offline: true
-      include_visual_keys: ["robot_head_depth"]
+      include_visual_keys: ["robot_head_depth","robot_arm_depth"]
       train_planner: true
       train_control: true
       temperature: 1.0
@@ -55,13 +55,15 @@ RL:
   SLACK_REWARD: -0.01
 
   TRAJECTORY_DATASET:
-    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house"
+    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
+    #trajectory_dir: "/lustre/mlnvme/data/s47ashok_hpc-data/final_dataset_27_jan/tidy_house/seed_100/skill_transformer_data/collected_data"
     dataset_size: -1
     files_per_load: 1
     queue_size: 1
 
   VALIDATION_DATASET:
-    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house"
+    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
+   # trajectory_dir: "/lustre/mlnvme/data/s47ashok_hpc-data/final_dataset_27_jan/tidy_house/seed_100/skill_transformer_data/collected_data"
     dataset_size: -1
     files_per_load: 1 #5
     queue_size: 1
@@ -71,7 +73,7 @@ RL:
     eps: 1.0E-5
     grad_norm_clip: 0.5
     use_linear_lr_decay: True
-    batch_size: 32 #230
+    batch_size: 128 #230
     num_workers: 1
 
     warmup_updates: 200 #200

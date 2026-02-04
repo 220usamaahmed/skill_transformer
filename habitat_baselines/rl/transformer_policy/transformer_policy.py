@@ -403,6 +403,7 @@ class TransformerResNetPolicy(NetPolicy):
 
             # ========================== planner action ============================
             temp_target = states["skill"].reshape(B, -1, 1)
+
             loss_p = self.focal_loss_planner(
                 planner_logits.permute(0, 2, 1),
                 temp_target.reshape(B, -1).long(),
@@ -462,6 +463,7 @@ class TransformerResNetPolicy(NetPolicy):
             else:
                 temp_target = targets[:, :, 7:9]
                 loss1 = F.mse_loss(logits_loc, temp_target)
+
 
             # =========================== arm action ============================
             if self.action_config.discrete_arm:
@@ -637,6 +639,7 @@ class TransformerResNetPolicy(NetPolicy):
         deterministic: bool = False,
         rtgs: torch.Tensor = None,
         envs_to_pause=None,
+       
     ) -> Dict[str, Any]:
         """
         Produce the action for the *next single time step* for each environment.
@@ -692,6 +695,7 @@ class TransformerResNetPolicy(NetPolicy):
         # ---------------------------------------------------------
         # Infer batch size from masks (all other batch dims must match)
         B = prev_actions.shape[0]
+
 
         # Pick device from one of the inputs (they should all match)
         device = prev_actions.device
@@ -915,13 +919,23 @@ class TransformerResnetNet(nn.Module):
             self.include_visual_keys is not None
             and len(self.include_visual_keys) != 0
         ):
-            use_obs_space = spaces.Dict(
-                {
-                    k: v
-                    for k, v in observation_space.spaces.items()
-                    if k in ["robot_head_depth"]
-                }
-            )
+            if "robot_arm_depth" in self.include_visual_keys:
+                use_obs_space = spaces.Dict(
+                    {
+                        k: v
+                        for k, v in observation_space.spaces.items()
+                        if k in ["robot_head_depth", "robot_arm_depth"]
+                    }
+                )
+            else:
+                use_obs_space = spaces.Dict(
+                    {
+                        k: v
+                        for k, v in observation_space.spaces.items()
+                        if k in ["robot_head_depth"]
+                    }
+                )            
+
         else:
             use_obs_space = observation_space
 
@@ -1041,7 +1055,9 @@ class TransformerResnetNet(nn.Module):
             else:
                 visual_feats = self.visual_encoder(observations)
 
+
                 visual_feats = self.visual_fc(visual_feats)
+
                 x.append(visual_feats)
                 if self.visual_encoder_rgb is not None:
                     visual_feats = self.visual_encoder_rgb(observations)
@@ -1076,6 +1092,7 @@ class TransformerResnetNet(nn.Module):
                 actions_for_token,
                 rtgs=rtgs,
             )
+
             return out, out2
 
         rnn_hidden_states *= masks.view(-1, 1, 1)  ##set the states of the reseted (done)envs to zeros
