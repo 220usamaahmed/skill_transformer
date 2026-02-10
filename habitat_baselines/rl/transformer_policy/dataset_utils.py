@@ -14,6 +14,184 @@ from habitat import Config, logger
 from habitat_baselines.common.tensor_dict import TensorDict
 
 
+def read_dataset_mixed(
+    config: Config,
+    verbose: bool,
+    rng: np.random.Generator,
+    context_length: int = 30,
+    epoch_number=0,
+    num_files_per_epoch=8,
+):
+    obss = []
+    actions = []
+    done_idx = []
+    stepwise_returns = []
+    previous_done = 0
+
+    skill_dict = {
+        # TODO: Change these based on our 4 skills
+        "nav": 0,
+        "pick_offset": 3,
+        
+        "open_cab": 5,
+        "open_fridge": 5,
+        "reset_arm": -1,
+        "wait": -1,
+
+        "pick": 1,
+        "place": 2,
+        "nav_to_pick_pos": 0,
+        "nav_to_place_pos": 4,
+    }
+
+
+    '''
+    NOW '', '', '', 'rel_resting_pos', '', '', 'rel_pick_pos_base', 'rel_place_pos_base', '', '', '', ''
+    BEFORE '', '', 'relative_resting_position', '', '', '', '', '', '', '', ''
+
+    NOW : BEFORE
+    rel_resting_pos relative_resting_position
+    robot_head_depth robot_head_depth
+    robot_arm_depth robot_arm_depth
+    is_holding is_holding
+    rel_pick_pos_ee obj_start_sensor
+    rel_place_pos_ee obj_goal_sensor
+    rel_pick_pos_base_polar obj_start_gps_compass
+    rel_place_pos_base_polar obj_goal_gps_compass
+    rob_qpos joint
+
+
+    NOW action_to_save
+    BEFORE skill, all_predicates
+    '''
+
+    # Load all files
+    trajectory_dir = "../mixed-data"
+    filenames = os.listdir(trajectory_dir)
+
+    files_count = min(len(filenames), num_files_per_epoch)
+
+    for file_num in range(files_count):
+        file = filenames[
+            ((num_files_per_epoch * epoch_number) + file_num) % files_count
+        ]
+        file_path = os.path.join(trajectory_dir, file)
+        try:
+            file = os.readlink(file_path)
+        except Exception as e:
+            pass
+
+        if not os.path.exists(file_path):
+            continue
+
+        try:
+            with open(file_path, 'rb') as f:
+                dataset_raw = pickle.load(f)
+            print("uploaded file ", file)
+        except Exception as e:
+            print("skip", e)
+            continue
+
+        for trajectory in dataset_raw.values():
+            temp_obs = []
+            temp_actions = []
+
+            for i in range(trajectory['robot_head_depth'].shape[0]):
+
+                skill = None
+                for n, i in skill_dict.items():
+                    if file.startswith(n):
+                        skill = i
+
+                assert skill is not None
+
+                temp_obs.append({
+                    "robot_head_depth": trajectory["robot_head_depth"][i, :],
+                    "robot_arm_depth": trajectory["robot_arm_depth"][i, :],
+                    "relative_resting_position": trajectory["rel_resting_pos"][i, :],
+                    "obj_start_sensor": trajectory["rel_pick_pos_ee"][i, :],
+                    "obj_goal_sensor": trajectory["rel_place_pos_ee"][i, :],
+                    "obj_start_gps_compass": trajectory["rel_pick_pos_base_polar"][i, :],
+                    "obj_goal_gps_compass": trajectory["rel_place_pos_base_polar"][i, :],
+                    "joint": trajectory["rob_qpos"][i, :],
+                    "is_holding": trajectory["is_holding"][i, :],
+                    "skill": skill
+                })
+                action_to_save = trajectory["action_to_save"][i, :]
+
+                current_step_action_transformer=torch.zeros(12)
+                current_step_action_transformer[0:7]=torch.tensor(action_to_save[2:9])
+                current_step_action_transformer[9]=torch.tensor(action_to_save[9]) 
+                current_step_action_transformer[7:9]=torch.tensor(action_to_save[0:2]/3)
+
+                temp_actions.append(current_step_action_transformer)
+
+            # ======================== Add Missing Keys ========================
+            if "all_predicates" not in temp_obs[0].keys():
+
+                temp_missing_obs = torch.zeros((1, 47))
+                for i in range(len(temp_obs)):
+                    temp_obs[i]["all_predicates"] = temp_missing_obs[0, :35]
+
+            temp_actions[:, 9] = 0  # np.array([1,0,0])
+            temp_pick_action = np.stack(
+                [temp_obs[i]["is_holding"] for i in range(len(temp_obs))]
+            )
+            change = temp_pick_action[1:-1] - temp_pick_action[:-2]
+            
+            ## ------ Set action based on change in holding or not
+            ii = np.where(change < 0)[0]
+            try:
+                ii = np.concatenate(
+                    [
+                        np.arange(iii - 1, min(iii + 1, len(temp_actions) - 1))
+                        for iii in ii
+                    ]
+                )
+                temp_actions[ii, 9] = 1  # np.array([0,1,0])   ### release
+            except:
+                pass
+            ii = np.where(change > 0)[0]
+            try:
+                ii = np.concatenate(
+                    [
+                        np.arange(iii - 1, min(iii + 1, len(temp_actions) - 1))
+                        for iii in ii
+                    ]
+                )
+                temp_actions[ii, 9] = 2  # np.array([0,0,1])  ### hold
+            except:
+                pass
+
+            temp_obs = np.array(temp_obs)
+
+            obss += [temp_obs]
+            actions += [temp_actions]
+            previous_done += len(temp_actions)
+            done_idx += [[previous_done]]
+
+    actions = np.concatenate(actions)
+    obss = np.concatenate(obss)
+    stepwise_returns = np.concatenate(stepwise_returns)
+    done_idxs = np.concatenate(done_idxs)
+
+    rtg, timesteps = _timesteps_rtg(done_idxs, stepwise_returns)
+    if verbose:
+        logger.info(
+            "In this load, max rtg is {}, max timestep is {}. ".format(
+                rtg.max().round(2), timesteps.max()
+            )
+        )
+
+    actions = torch.from_numpy(actions).to(torch.float32)
+
+    rtg = torch.from_numpy(rtg).to(torch.float32)
+    timesteps = torch.from_numpy(timesteps).to(torch.int64)
+    done_idxs = torch.from_numpy(done_idxs).to(torch.int64)
+
+    return obss, actions, done_idxs, rtg, timesteps
+
+
 def read_dataset(
     config: Config,
     verbose: bool,
@@ -67,6 +245,7 @@ def read_dataset(
         file = filenames[
             ((num_files_per_epoch * epoch_number) + file_num) % len(filenames)
         ]
+
         try:
             file = os.readlink(file)
         except Exception as e:
@@ -85,26 +264,13 @@ def read_dataset(
                 continue
 
             temp_obs = np.array(dataset_raw["obs"])
-
             temp_actions = torch.stack(dataset_raw["actions"])
-
-            # print("temp actions shape 1 == ",temp_actions.shape)
-            # temp_actions=temp_actions[::2 , :]
-            # print("temp actions shape 2 == ",temp_actions.shape)
-            # input()
-
             temp_actions = temp_actions.numpy()[:, :12]
-
             temp_stepwise_returns = torch.cat(
                 dataset_raw["rewards"]
-            ).numpy()  # .repeat_interleave(2).numpy()
-            #### I doubled the size of the reward tensor due to errors in the rewards part of the dataset
-            # print("temp_stepwise_returns shape == " , temp_stepwise_returns.shape)
+            ).numpy()
             temp_dones = torch.cat(dataset_raw["masks"]).numpy()
-            # print("temp_dones == " , temp_dones.shape)
             temp_infos = np.array(dataset_raw["infos"])
-            # print("temp_infos shape == " , temp_infos.shape)
-            # input()
 
             # ==================== Categorize Gripper Action ===================
             # categorize gripper action into a one-time "status change"
@@ -117,6 +283,8 @@ def read_dataset(
                 [temp_obs[i]["is_holding"] for i in range(len(temp_obs))]
             )
             change = temp_pick_action[1:-1] - temp_pick_action[:-2]
+            
+            ## ------ Set action based on change in holding or not
             ii = np.where(change < 0)[0]
             try:
                 ii = np.concatenate(
@@ -209,22 +377,12 @@ def read_dataset(
                         pass
 
             obss += [temp_obs]
-            #  print("obss == " , obss)
-
-            # input()
-
             actions += [temp_actions]
-            #   print("single file actions shape == " , temp_actions.shape)
-            #  input()
             previous_done += len(temp_actions)
             done_idxs += [[previous_done]]
-
-            #  print("done_idxs == " , done_idxs)
-
             stepwise_returns += [temp_stepwise_returns]
 
     actions = np.concatenate(actions)
-
     obss = np.concatenate(obss)  # .tolist()
     stepwise_returns = np.concatenate(stepwise_returns)
     done_idxs = np.concatenate(done_idxs)

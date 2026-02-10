@@ -55,14 +55,14 @@ RL:
   SLACK_REWARD: -0.01
 
   TRAJECTORY_DATASET:
-    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
+    trajectory_dir: "/home/user/shokry/tidy_house/seed_100"
     #trajectory_dir: "/lustre/mlnvme/data/s47ashok_hpc-data/final_dataset_27_jan/tidy_house/seed_100/skill_transformer_data/collected_data"
     dataset_size: -1
     files_per_load: 1
     queue_size: 1
 
   VALIDATION_DATASET:
-    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
+    trajectory_dir: "/home/user/shokry/tidy_house/seed_100"
    # trajectory_dir: "/lustre/mlnvme/data/s47ashok_hpc-data/final_dataset_27_jan/tidy_house/seed_100/skill_transformer_data/collected_data"
     dataset_size: -1
     files_per_load: 1 #5
