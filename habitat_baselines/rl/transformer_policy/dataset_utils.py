@@ -29,13 +29,15 @@ def read_dataset(
 
     skill_dict = {
         "nav": 0,
-        "pick": 1,
         "pick_offset": 3,
-        "place": 2,
         "open_cab": 5,
         "open_fridge": 5,
         "reset_arm": -1,
         "wait": -1,
+        "pick": 1,
+        "place": 2,
+        "nav_to_pick_pos": 0,
+        "nav_to_place_pos": 4,
     }
 
     paths = config.trajectory_dir
@@ -53,6 +55,9 @@ def read_dataset(
             for i in range(len(filenames_folder))
         ]
         filenames.extend(filenames_folder)
+
+    # print("-----------------------------------------------------------")
+    # print(filenames)
 
     if verbose:
         logger.info("Trajectory Files: {}".format(filenames))
@@ -115,6 +120,7 @@ def read_dataset(
             temp_actions[:, 9] = 0  # np.array([1,0,0])
             temp_pick_action = np.stack(
                 [temp_obs[i]["is_holding"] for i in range(len(temp_obs))]
+                # [int(temp_obs[i]["is_holding"]) for i in range(len(temp_obs))],
             )
             change = temp_pick_action[1:-1] - temp_pick_action[:-2]
             ii = np.where(change < 0)[0]
@@ -141,52 +147,31 @@ def read_dataset(
                 pass
 
             # ==================== Planner Targets ==================
-            try:
-                #   print("len(temp_obs) == " , len(temp_obs))
-                #  print("skill_dict[temp_infos[i][skill]] == " , skill_dict[temp_infos[0]["skill"]])
 
-                for i in range(len(temp_obs)):
+            for i in range(len(temp_obs)):
+                # temp_obs[i]["skill"] = skill_dict[temp_infos[i]["skill"]]
+                temp_obs[i]["skill"] = skill_dict[
+                    temp_infos[i]["skill"]
+                ]  # For mixed data all same
 
-                    temp_obs[i]["skill"] = skill_dict[temp_infos[i]["skill"]]
-                    #  print("temp_infos[i][skill] ==  " , temp_infos[i]["skill"])
-                    # print("skill_dict[temp_infos[i][skill]] == " , skill_dict[temp_infos[i]["skill"]])
+                # replace hard-coded skills with skill before it
+                if temp_obs[i]["skill"] == -1:
+                    #    temp_obs[i]["skill"]=6
 
-                    # replace hard-coded skills with skill before it
-                    if temp_obs[i]["skill"] == -1:
-                        #    temp_obs[i]["skill"]=6
+                    if temp_obs[i - 1]["skill"] != 5:
+                        temp_obs[i]["skill"] = temp_obs[i - 1]["skill"]
+                    else:
+                        temp_obs[i]["skill"] = 3
 
-                        if temp_obs[i - 1]["skill"] != 5:
-                            temp_obs[i]["skill"] = temp_obs[i - 1]["skill"]
-                        else:
-                            temp_obs[i]["skill"] = 3
+                # separate nav_to_start and nav_to_goal
+                if (
+                    temp_obs[i]["skill"] == 0
+                    and temp_obs[i]["is_holding"] == 1
+                ):
+                    temp_obs[i]["skill"] = 4  ### nav to place position
 
-                    # separate nav_to_start and nav_to_goal
-                    if (
-                        temp_obs[i]["skill"] == 0
-                        and temp_obs[i]["is_holding"] == 1
-                    ):
-                        temp_obs[i]["skill"] = 4  ### nav to place position
-
-                    if temp_obs[i]["skill"] == 4 or temp_obs[i]["skill"] == 0:
-                        temp_actions[i, :7] = 0
-                    # print("temp_actions shape == " , temp_actions.shape)
-                #    print("i == " , i)
-
-                #    print("skill == " , temp_obs[i]["skill"])
-                #   input()
-
-                ### the skill targets do not include the reset arm skill, instead if the previous skill was open (cab/fridge) then the reset arm skill will be replaced with the pick offset skill,
-                ### else the reset arm task will be replaced with the skill previous skill
-                ### finally there are reset arm skill with index -1
-
-                ### all predicates are receptacle one hot vector and intially they are 35D vector
-                # print("temp_actions shape == " , temp_actions.shape)
-
-            except:
-                print("in the except")
-                input()
-
-                continue
+                if temp_obs[i]["skill"] == 4 or temp_obs[i]["skill"] == 0:
+                    temp_actions[i, :7] = 0
 
             # ======================== Add Missing Keys ========================
             if "all_predicates" not in temp_obs[0].keys():

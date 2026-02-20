@@ -112,9 +112,10 @@ class TransformerTrainer(BaseRLTrainer):
         if self._obs_space is None and self.envs is not None:
 
             self._obs_space = self.envs.observation_spaces[0]
-            if 'robot_arm_depth' in  self.config.RL.POLICY.include_visual_keys:
-                self._obs_space['robot_arm_depth']=self._obs_space['robot_head_depth']
-
+            if "robot_arm_depth" in self.config.RL.POLICY.include_visual_keys:
+                self._obs_space["robot_arm_depth"] = self._obs_space[
+                    "robot_head_depth"
+                ]
 
         return self._obs_space
 
@@ -148,7 +149,7 @@ class TransformerTrainer(BaseRLTrainer):
         observation_space = self.obs_space
 
         self.obs_transforms = get_active_obs_transforms(self.config)
-        
+
         observation_space = apply_obs_transforms_obs_space(
             observation_space, self.obs_transforms
         )
@@ -236,7 +237,6 @@ class TransformerTrainer(BaseRLTrainer):
         # )
         # self.config.freeze()
 
-
         # self.num_rollouts_done_store = torch.distributed.PrefixStore(
         #    "rollout_tracker", tcp_store
         # )
@@ -244,11 +244,17 @@ class TransformerTrainer(BaseRLTrainer):
 
         #  if rank0_only() and self.config.VERBOSE:
         #     logger.info(f"config: {self.config}")
-        
-        
-        random.seed(self.config.TASK_CONFIG.SEED)
-        np.random.seed(self.config.TASK_CONFIG.SEED)
-        torch.manual_seed(self.config.TASK_CONFIG.SEED)
+
+        seed = 1000
+
+        # random.seed(self.config.TASK_CONFIG.SEED)
+        # np.random.seed(self.config.TASK_CONFIG.SEED)
+        # torch.manual_seed(self.config.TASK_CONFIG.SEED)
+
+        random.seed(seed)
+        np.random.seed(seed)
+        torch.manual_seed(seed)
+
         if torch.cuda.is_available():
             self.device = torch.device(
                 "cuda:0" if torch.cuda.is_available() else torch.device("cpu")
@@ -533,13 +539,12 @@ class TransformerTrainer(BaseRLTrainer):
                 epoch_num, actions.shape[0]
             )
         )
-        
-      #  print("actions 0 == ", actions[0])
-      #  print("obss [0] == " , obss[0])
-      #  print("done idx shape == " , done_idxs.shape)
-      #  print("done idx 0 == " , done_idxs[0])
-      #  input()
 
+        #  print("actions 0 == ", actions[0])
+        #  print("obss [0] == " , obss[0])
+        #  print("done idx shape == " , done_idxs.shape)
+        #  print("done idx 0 == " , done_idxs[0])
+        #  input()
 
         self.train_dataset = RollingDataset(
             self.config.RL.TRAJECTORY_DATASET,
@@ -598,9 +603,9 @@ class TransformerTrainer(BaseRLTrainer):
             )
             y = y.to(self.device)
 
-            #prev_actions = y.roll(1, 1)
+            # prev_actions = y.roll(1, 1)
 
-            #prev_actions[:, 0, :] = 0.0
+            # prev_actions[:, 0, :] = 0.0
 
             r = r.to(self.device)
             t = t.to(self.device)
@@ -621,9 +626,7 @@ class TransformerTrainer(BaseRLTrainer):
 
             # forward the model
             with torch.set_grad_enabled(True):
-                loss, loss_dict = self.transformer_policy(
-                    x, y, y, r, t
-                )
+                loss, loss_dict = self.transformer_policy(x, y, y, r, t)
                 loss = (
                     loss.mean()
                 )  # collapse all losses if they are scattered on multiple gpus

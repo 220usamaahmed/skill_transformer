@@ -13,12 +13,12 @@ VIDEO_RENDER_VIEWS:
   - "THIRD_RGB_SENSOR"
 SENSORS: ["HEAD_DEPTH_SENSOR"]
 TEST_EPISODE_COUNT: -1
-EVAL_CKPT_PATH_DIR: "./check_points/tidy_house"
+EVAL_CKPT_PATH_DIR: "./check_points/set_table/seed_100"
 NUM_ENVIRONMENTS: 8
 WRITER_TYPE: 'tb'
 # Visual sensors to include
-CHECKPOINT_FOLDER: "./check_points/tidy_house"
-NUM_UPDATES: 750
+CHECKPOINT_FOLDER: "./check_points/set_table/seed_100"
+NUM_UPDATES: 1000
 TEST_INTERVAL: 20 #20
 TOTAL_NUM_STEPS: -1.0
 LOG_INTERVAL: 1
@@ -55,15 +55,21 @@ RL:
   SLACK_REWARD: -0.01
 
   TRAJECTORY_DATASET:
-    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
-    #trajectory_dir: "/lustre/mlnvme/data/s47ashok_hpc-data/final_dataset_27_jan/tidy_house/seed_100/skill_transformer_data/collected_data"
+    # trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
+    # trajectory_dir: "/home/user/shokry/tidy_house/seed_101"
+    # trajectory_dir: "/home/user/siddiquieu1/processed_trajectories/tidy_house/seed_100"
+    # trajectory_dir: "/home/user/shokry/tidy_house_seed_101/complete_trajs"
+    trajectory_dir: "/home/user/shokry/set_table/seed_100"
     dataset_size: -1
     files_per_load: 1
     queue_size: 1
 
   VALIDATION_DATASET:
-    trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
-   # trajectory_dir: "/lustre/mlnvme/data/s47ashok_hpc-data/final_dataset_27_jan/tidy_house/seed_100/skill_transformer_data/collected_data"
+    # trajectory_dir: "../hab-mobile-manipulation/collected_trajectories/tidy_house/seed_100"
+    # trajectory_dir: "/home/user/shokry/tidy_house/seed_101"
+    # trajectory_dir: "/home/user/siddiquieu1/processed_trajectories/tidy_house/seed_100"
+    # trajectory_dir: "/home/user/shokry/tidy_house_seed_101/complete_trajs"
+    trajectory_dir: "/home/user/shokry/set_table/seed_100"
     dataset_size: -1
     files_per_load: 1 #5
     queue_size: 1
@@ -76,7 +82,7 @@ RL:
     batch_size: 128 #230
     num_workers: 1
 
-    warmup_updates: 200 #200
+    warmup_updates: 300 #200
 
     return_to_go: 100
     context_length: 30
